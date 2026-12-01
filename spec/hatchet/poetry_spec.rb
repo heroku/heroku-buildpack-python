@@ -136,9 +136,7 @@ RSpec.describe 'Poetry support' do
     end
   end
 
-  # TODO: Also assert on the Poetry version change after the next Poetry update, since
-  # every buildpack version that supports Python 3.15 uses the current Poetry version.
-  context 'when the Python version has changed since the last build' do
+  context 'when the Poetry and Python versions have changed since the last build' do
     let(:buildpacks) { ['https://github.com/heroku/heroku-buildpack-python#v355'] }
     let(:app) { Hatchet::Runner.new('spec/fixtures/poetry_basic', buildpacks:) }
 
@@ -153,6 +151,7 @@ RSpec.describe 'Poetry support' do
           remote: -----> Using Python 3.15 specified in .python-version
           remote: -----> Discarding cache since:
           remote:        - The Python version has changed from 3.15.0 to #{LATEST_PYTHON_3_15}
+          remote:        - The Poetry version has changed from 2.5.1 to #{POETRY_VERSION}
           remote: -----> Installing Python #{LATEST_PYTHON_3_15}
           remote: -----> Installing Poetry #{POETRY_VERSION}
           remote: -----> Installing dependencies using 'poetry sync --only main'
