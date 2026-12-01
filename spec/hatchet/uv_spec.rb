@@ -452,6 +452,7 @@ RSpec.describe 'uv support' do
           remote: -----> Installing dependencies using 'uv sync --locked --no-default-groups'
           remote:        Resolved 2 packages in .+s
           remote:        error: The lockfile at `uv.lock` needs to be updated, but `--locked` was provided.
+          remote:          cause: Requirements for `uv-lockfile-out-of-sync==0.0.0` differ; added: typing-extensions
           remote:        
           remote:        hint: To update the lockfile, run `uv lock`.
           remote: 
