@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The Python 3.15 version alias now resolves to Python 3.15.3. ([#2198](https://github.com/heroku/heroku-buildpack-python/pull/2198))
+- The Python 3.14 version alias now resolves to Python 3.14.11. ([#2198](https://github.com/heroku/heroku-buildpack-python/pull/2198))
 
 ## [v364] - 2026-12-01
 
