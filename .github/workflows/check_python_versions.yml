@@ -1,0 +1,52 @@
+name: Check for new Python versions
+run-name: "Check for new Python versions${{ inputs.dry_run && ' (dry run)' || '' }}"
+
+on:
+  schedule:
+    # Every 15 minutes, using minute offsets not used by the other languages' update workflows.
+    - cron: "10,25,40,55 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Skip uploading to S3 (dry run)"
+        type: boolean
+        default: false
+        required: false
+
+permissions:
+  contents: read
+
+# Queue rather than cancel, so that an in-progress build isn't cancelled by the next scheduled run.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      versions_to_build: ${{ steps.find-versions.outputs.versions_to_build }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Find Python versions to build
+        id: find-versions
+        run: |
+          versions_to_build="$(builds/find_python_versions_to_build.sh)"
+          echo "versions_to_build=${versions_to_build}" >>"${GITHUB_OUTPUT}"
+
+  build:
+    needs: check
+    if: needs.check.outputs.versions_to_build != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        python_version: ${{ fromJSON(needs.check.outputs.versions_to_build) }}
+    uses: ./.github/workflows/build_python_runtime.yml
+    with:
+      python_version: ${{ matrix.python_version }}
+      dry_run: ${{ inputs.dry_run == true }}
+    secrets:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
