@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+
+## [v365] - 2026-12-08
+
 - The Python 3.15 version alias now resolves to Python 3.15.3. ([#2198](https://github.com/heroku/heroku-buildpack-python/pull/2198))
 - The Python 3.14 version alias now resolves to Python 3.14.11. ([#2198](https://github.com/heroku/heroku-buildpack-python/pull/2198))
 
@@ -1647,7 +1650,8 @@ Default Python is now latest 2.7.10. Updated pip and Distribute.
 - Setuptools updated to v16.0
 - pip updated to v7.0.1
 
-[unreleased]: https://github.com/heroku/heroku-buildpack-python/compare/v364...main
+[unreleased]: https://github.com/heroku/heroku-buildpack-python/compare/v365...main
+[v365]: https://github.com/heroku/heroku-buildpack-python/compare/v364...v365
 [v364]: https://github.com/heroku/heroku-buildpack-python/compare/v363...v364
 [v363]: https://github.com/heroku/heroku-buildpack-python/compare/v362...v363
 [v362]: https://github.com/heroku/heroku-buildpack-python/compare/v361...v362
