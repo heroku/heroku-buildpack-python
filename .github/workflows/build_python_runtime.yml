@@ -28,6 +28,25 @@ on:
         type: boolean
         default: false
         required: false
+  # Used by `check_python_versions.yml` to automatically build newly released Python versions.
+  workflow_call:
+    inputs:
+      python_version:
+        type: string
+        required: true
+      stack:
+        type: string
+        default: auto
+        required: false
+      dry_run:
+        type: boolean
+        default: false
+        required: false
+    secrets:
+      AWS_ACCESS_KEY_ID:
+        required: true
+      AWS_SECRET_ACCESS_KEY:
+        required: true
 
 permissions:
   contents: read
