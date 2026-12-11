@@ -1,25 +1,30 @@
 name: Build and upload Python runtime
-run-name: "Build and upload Python ${{ inputs.python_version }}${{ inputs.dry_run && ' (dry run)' || '' }}"
+run-name: "Build and upload Python ${{ inputs.python_version }}${{ inputs.stack_version != 'all' && format(' for heroku-{0}', inputs.stack_version) || '' }}${{ inputs.dry_run && ' (dry run)' || inputs.overwrite && ' (overwrite)' || '' }}"
 
 on:
   workflow_dispatch:
     inputs:
       python_version:
-        description: "Python version (eg: 3.13.0)"
+        description: "Python version (eg: 3.15.0)"
         type: string
         required: true
-      stack:
-        description: "Stack(s)"
+      stack_version:
+        description: "Stack version(s)"
         type: choice
         options:
-          - auto
-          - heroku-22
-          - heroku-24
-          - heroku-26
-        default: auto
+          - "all"
+          - "22"
+          - "24"
+          - "26"
+        default: "all"
         required: false
       dry_run:
-        description: "Skip uploading to S3 (dry run)"
+        description: "Build archives but skip uploading to S3 (dry run)"
+        type: boolean
+        default: false
+        required: false
+      overwrite:
+        description: "Rebuild archives that already exist on S3"
         type: boolean
         default: false
         required: false
@@ -28,81 +33,62 @@ permissions:
   contents: read
 
 env:
-  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-  AWS_DEFAULT_REGION: "us-east-1"
-  S3_BUCKET: "heroku-buildpack-python"
+  S3_BUCKET_NAME: "heroku-buildpack-python"
+  S3_BUCKET_REGION: "us-east-1"
 
-# Unfortunately these jobs cannot be easily written as a matrix since `matrix.exclude` does not
-# support expression syntax, and the `matrix` context is not available inside the job `if` key.
 jobs:
-  heroku-22:
-    if: inputs.stack == 'heroku-22' || inputs.stack == 'auto'
-    runs-on: pub-hk-ubuntu-24.04-xlarge
-    env:
-      STACK_VERSION: "22"
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Build Docker image
-        run: docker build --platform="linux/amd64" --pull --tag buildenv --build-arg=STACK_VERSION builds/
-      - name: Compile and package Python runtime
-        run: docker run --rm --volume="${PWD}/upload:/tmp/upload" buildenv ./build_python_runtime.sh "${{ inputs.python_version }}"
-      - name: Test Python runtime
-        run: |
-          RUN_IMAGE='heroku/heroku:${{ env.STACK_VERSION }}'
-          ARCHIVE_FILENAME='python-${{ inputs.python_version }}-ubuntu-${{ env.STACK_VERSION }}.04-amd64.tar.zst'
-          docker run --rm --volume="${PWD}/upload:/upload:ro" --volume="${PWD}/builds:/builds:ro" "${RUN_IMAGE}" /builds/test_python_runtime.sh "/upload/${ARCHIVE_FILENAME}"
-      - name: Upload Python runtime archive to S3
-        if: (!inputs.dry_run)
-        run: aws s3 sync ./upload "s3://${S3_BUCKET}"
-
-  heroku-24:
-    if: inputs.stack == 'heroku-24' || inputs.stack == 'auto'
+  build:
+    name: "heroku-${{ matrix.stack_version }} (${{ matrix.arch }})"
     strategy:
       fail-fast: false
       matrix:
+        stack_version: ${{ fromJSON(inputs.stack_version == 'all' && '["22", "24", "26"]' || format('["{0}"]', inputs.stack_version)) }}
         arch: ["amd64", "arm64"]
+        exclude:
+          # Heroku-22 only supports amd64.
+          - stack_version: "22"
+            arch: "arm64"
     runs-on: ${{ matrix.arch == 'arm64' && 'pub-hk-ubuntu-24.04-arm-xlarge' || 'pub-hk-ubuntu-24.04-xlarge' }}
+    timeout-minutes: 60
     env:
-      STACK_VERSION: "24"
+      PYTHON_VERSION: ${{ inputs.python_version }}
+      STACK_VERSION: ${{ matrix.stack_version }}
+      ARCH: ${{ matrix.arch }}
+      ARCHIVE_FILENAME: "python-${{ inputs.python_version }}-ubuntu-${{ matrix.stack_version }}.04-${{ matrix.arch }}.tar.zst"
     steps:
+      - name: Check whether the archive already exists on S3
+        id: check-existing
+        if: (!inputs.dry_run && !inputs.overwrite)
+        run: |
+          url="https://${S3_BUCKET_NAME}.s3.dualstack.${S3_BUCKET_REGION}.amazonaws.com/${ARCHIVE_FILENAME}"
+          status=$(curl --head --no-progress-meter --connect-timeout 5 --max-time 30 --retry 5 --retry-connrefused --output /dev/null --write-out '%{http_code}' "${url}")
+          case "${status}" in
+            200)
+              echo "::notice::Skipping build since ${ARCHIVE_FILENAME} already exists on S3 (use the overwrite option to rebuild it)."
+              echo "skip_job=true" >>"${GITHUB_OUTPUT}"
+              ;;
+            # The bucket doesn't permit anonymous listing, so S3 returns 403 rather than 404 for objects that don't exist.
+            403 | 404) echo "skip_job=false" >>"${GITHUB_OUTPUT}" ;;
+            *)
+              echo "::error::Unexpected HTTP ${status} response when checking ${url}"
+              exit 1
+              ;;
+          esac
       - name: Checkout
+        if: steps.check-existing.outputs.skip_job != 'true'
         uses: actions/checkout@v7
       - name: Build Docker image
-        run: docker build --platform="linux/${{ matrix.arch }}" --pull --tag buildenv --build-arg=STACK_VERSION builds/
+        if: steps.check-existing.outputs.skip_job != 'true'
+        run: docker build --platform="linux/${ARCH}" --pull --tag buildenv --build-arg=STACK_VERSION builds/
       - name: Compile and package Python runtime
-        run: docker run --rm --volume="${PWD}/upload:/tmp/upload" buildenv ./build_python_runtime.sh "${{ inputs.python_version }}"
+        if: steps.check-existing.outputs.skip_job != 'true'
+        run: docker run --rm --volume="${PWD}/upload:/tmp/upload" buildenv ./build_python_runtime.sh "${PYTHON_VERSION}"
       - name: Test Python runtime
-        run: |
-          RUN_IMAGE='heroku/heroku:${{ env.STACK_VERSION }}'
-          ARCHIVE_FILENAME='python-${{ inputs.python_version }}-ubuntu-${{ env.STACK_VERSION }}.04-${{ matrix.arch }}.tar.zst'
-          docker run --rm --volume="${PWD}/upload:/upload:ro" --volume="${PWD}/builds:/builds:ro" "${RUN_IMAGE}" /builds/test_python_runtime.sh "/upload/${ARCHIVE_FILENAME}"
+        if: steps.check-existing.outputs.skip_job != 'true'
+        run: docker run --rm --volume="${PWD}/upload:/upload:ro" --volume="${PWD}/builds:/builds:ro" "heroku/heroku:${STACK_VERSION}" /builds/test_python_runtime.sh "/upload/${ARCHIVE_FILENAME}"
       - name: Upload Python runtime archive to S3
-        if: (!inputs.dry_run)
-        run: aws s3 sync ./upload "s3://${S3_BUCKET}"
-
-  heroku-26:
-    if: inputs.stack == 'heroku-26' || inputs.stack == 'auto'
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: ["amd64", "arm64"]
-    runs-on: ${{ matrix.arch == 'arm64' && 'pub-hk-ubuntu-24.04-arm-xlarge' || 'pub-hk-ubuntu-24.04-xlarge' }}
-    env:
-      STACK_VERSION: "26"
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Build Docker image
-        run: docker build --platform="linux/${{ matrix.arch }}" --pull --tag buildenv --build-arg=STACK_VERSION builds/
-      - name: Compile and package Python runtime
-        run: docker run --rm --volume="${PWD}/upload:/tmp/upload" buildenv ./build_python_runtime.sh "${{ inputs.python_version }}"
-      - name: Test Python runtime
-        run: |
-          RUN_IMAGE='heroku/heroku:${{ env.STACK_VERSION }}'
-          ARCHIVE_FILENAME='python-${{ inputs.python_version }}-ubuntu-${{ env.STACK_VERSION }}.04-${{ matrix.arch }}.tar.zst'
-          docker run --rm --volume="${PWD}/upload:/upload:ro" --volume="${PWD}/builds:/builds:ro" "${RUN_IMAGE}" /builds/test_python_runtime.sh "/upload/${ARCHIVE_FILENAME}"
-      - name: Upload Python runtime archive to S3
-        if: (!inputs.dry_run)
-        run: aws s3 sync ./upload "s3://${S3_BUCKET}"
+        if: steps.check-existing.outputs.skip_job != 'true' && !inputs.dry_run
+        run: aws s3 cp --region "${S3_BUCKET_REGION}" ${{ !inputs.overwrite && '--no-overwrite' || '' }} "upload/${ARCHIVE_FILENAME}" "s3://${S3_BUCKET_NAME}/${ARCHIVE_FILENAME}"
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
