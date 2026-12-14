@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Updated pip from 26.3 to 26.3.1. ([#2201](https://github.com/heroku/heroku-buildpack-python/pull/2201))
+- Updated Pipenv from 2026.12.2 to 2026.13.0 (except for apps using Python 3.10, which remain on 2026.10.4). ([#2201](https://github.com/heroku/heroku-buildpack-python/pull/2201))
+- Updated Poetry from 2.5.2 to 2.5.3. ([#2201](https://github.com/heroku/heroku-buildpack-python/pull/2201))
+- Updated uv from 0.13.11 to 0.13.15. ([#2201](https://github.com/heroku/heroku-buildpack-python/pull/2201))
 
 ## [v365] - 2026-12-08
 
