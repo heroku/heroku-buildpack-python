@@ -1,4 +1,4 @@
-ARG STACK_VERSION="24"
+ARG STACK_VERSION="26"
 FROM ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769 AS cosign
 FROM heroku/heroku:${STACK_VERSION}-build
 
